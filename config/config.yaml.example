@@ -1,0 +1,28 @@
+# 佳能G7X III库存监控配置文件（示例）
+# 复制此文件为 config.yaml 并填写真实配置
+
+# 监控设置
+monitor:
+  url: "https://store.hk.canon/chinese/powershot-g7-x-mark-iii.html"
+  check_interval: 30  # 检查间隔（秒），建议30-60秒
+  timeout: 60  # 页面加载超时（秒）
+
+# 邮件通知设置
+email:
+  enabled: true
+  smtp_server: "smtp.gmail.com"  # Gmail: smtp.gmail.com, QQ: smtp.qq.com, 163: smtp.163.com
+  smtp_port: 587  # Gmail/QQ使用587(TLS), 或465(SSL)
+  sender_email: "your_email@gmail.com"  # 发件邮箱
+  sender_password: "your_app_password"  # 应用专用密码（不是登录密码！）
+  receiver_email: "your_email@gmail.com"  # 收件邮箱
+
+# 数据库设置
+database:
+  path: "data/stock_history.db"
+
+# 日志设置
+logging:
+  level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+  file: "logs/monitor.log"
+  max_bytes: 10485760  # 10MB
+  backup_count: 5
