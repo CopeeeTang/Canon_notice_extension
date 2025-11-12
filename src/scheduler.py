@@ -2,9 +2,11 @@
 定时调度模块 - 使用APScheduler实现定时监控
 """
 import logging
-from apscheduler.schedulers.blocking import BlockingScheduler
+from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from apscheduler.executors.pool import ThreadPoolExecutor
 from typing import Dict, Callable
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +22,16 @@ class MonitorScheduler:
             config: 配置字典
         """
         self.check_interval = config.get('check_interval', 30)  # 默认30秒
-        self.scheduler = BlockingScheduler()
+
+        # 配置执行器，明确使用ThreadPoolExecutor
+        executors = {
+            'default': ThreadPoolExecutor(max_workers=1)
+        }
+
+        # 改用BackgroundScheduler避免asyncio问题
+        self.scheduler = BackgroundScheduler(executors=executors)
         self.job = None
+        self._running = False
 
     def add_job(self, job_func: Callable, job_name: str = "stock_check"):
         """
@@ -51,7 +61,7 @@ class MonitorScheduler:
             raise
 
     def start(self):
-        """启动调度器（阻塞式）"""
+        """启动调度器（后台运行，主线程保持）"""
         try:
             if not self.scheduler.get_jobs():
                 logger.error("没有添加任何任务，无法启动调度器")
@@ -64,10 +74,15 @@ class MonitorScheduler:
             logger.info("=" * 60)
 
             self.scheduler.start()
+            self._running = True
 
-        except (KeyboardInterrupt, SystemExit):
-            logger.info("\n⏸️  收到停止信号，正在关闭...")
-            self.stop()
+            # 保持主线程运行
+            try:
+                while self._running:
+                    time.sleep(1)
+            except (KeyboardInterrupt, SystemExit):
+                logger.info("\n⏸️  收到停止信号，正在关闭...")
+                self.stop()
 
         except Exception as e:
             logger.error(f"❌ 调度器运行错误: {e}")
@@ -76,6 +91,7 @@ class MonitorScheduler:
     def stop(self):
         """停止调度器"""
         try:
+            self._running = False
             if self.scheduler.running:
                 self.scheduler.shutdown(wait=False)
                 logger.info("✅ 调度器已停止")

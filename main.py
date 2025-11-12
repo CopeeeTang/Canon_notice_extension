@@ -10,6 +10,10 @@ import argparse
 from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
+# 应用nest_asyncio解决Playwright兼容性问题
+import nest_asyncio
+nest_asyncio.apply()
+
 # 添加src目录到路径
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
@@ -166,13 +170,12 @@ class StockMonitorApp:
     def start(self):
         """启动监控系统"""
         try:
-            # 启动浏览器
-            self.monitor.start()
+            # 不再预先启动浏览器，每次检查时独立创建
 
             # 添加定时任务
             self.scheduler.add_job(self.check_stock_task)
 
-            # 启动调度器（阻塞）
+            # 启动调度器（后台运行）
             self.scheduler.start()
 
         except KeyboardInterrupt:
@@ -185,7 +188,6 @@ class StockMonitorApp:
     def cleanup(self):
         """清理资源"""
         self.logger.info("正在清理资源...")
-        self.monitor.stop()
         self.scheduler.stop()
         self.logger.info("✅ 资源清理完成")
 
@@ -203,7 +205,6 @@ class StockMonitorApp:
         """测试监控功能"""
         self.logger.info("开始测试监控功能...")
         try:
-            self.monitor.start()
             stock_info = self.monitor.check_stock()
 
             if stock_info:
@@ -219,14 +220,11 @@ class StockMonitorApp:
         except Exception as e:
             self.logger.error(f"❌ 监控测试失败: {e}")
             return False
-        finally:
-            self.monitor.stop()
 
     def debug_page(self):
         """调试页面结构"""
         self.logger.info("开始调试页面结构...")
         try:
-            self.monitor.start()
             debug_info = self.monitor.debug_page_structure()
 
             self.logger.info("=" * 60)
@@ -244,17 +242,16 @@ class StockMonitorApp:
                 self.logger.info(f"    内容: {elem.get('text')}\n")
             self.logger.info("=" * 60)
 
-        finally:
-            self.monitor.stop()
+        except Exception as e:
+            self.logger.error(f"调试失败: {e}")
 
     def run_once(self):
         """执行单次检查"""
         self.logger.info("执行单次检查...")
         try:
-            self.monitor.start()
             self.check_stock_task()
-        finally:
-            self.monitor.stop()
+        except Exception as e:
+            self.logger.error(f"单次检查失败: {e}")
 
 
 def main():

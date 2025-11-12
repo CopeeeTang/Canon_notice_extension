@@ -3,6 +3,7 @@
 """
 import smtplib
 import logging
+import ssl
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from email.header import Header
@@ -26,7 +27,14 @@ class EmailNotifier:
         self.smtp_port = config.get('smtp_port', 587)
         self.sender_email = config.get('sender_email')
         self.sender_password = config.get('sender_password')
-        self.receiver_email = config.get('receiver_email')
+
+        # 支持单个邮箱或多个邮箱列表
+        receiver = config.get('receiver_email')
+        if isinstance(receiver, list):
+            self.receiver_emails = receiver
+        else:
+            self.receiver_emails = [receiver] if receiver else []
+
         self.enabled = config.get('enabled', True)
 
         if not self.enabled:
@@ -35,7 +43,7 @@ class EmailNotifier:
 
         # 验证配置
         if not all([self.smtp_server, self.sender_email,
-                   self.sender_password, self.receiver_email]):
+                   self.sender_password, self.receiver_emails]):
             logger.error("邮件配置不完整，请检查config.yaml")
             self.enabled = False
 
@@ -58,7 +66,7 @@ class EmailNotifier:
             # 创建邮件
             message = MIMEMultipart()
             message['From'] = Header(f"佳能库存监控 <{self.sender_email}>", 'utf-8')
-            message['To'] = Header(self.receiver_email, 'utf-8')
+            message['To'] = Header(', '.join(self.receiver_emails), 'utf-8')
             message['Subject'] = Header('🎉 佳能G7X III 有货了！', 'utf-8')
 
             # 邮件正文
@@ -98,16 +106,19 @@ class EmailNotifier:
             message.attach(MIMEText(html_content, 'html', 'utf-8'))
 
             # 发送邮件
-            logger.info(f"正在发送邮件到 {self.receiver_email}...")
+            logger.info(f"正在发送邮件到 {', '.join(self.receiver_emails)}...")
+
+            # 创建SSL上下文
+            context = ssl.create_default_context()
 
             # 根据端口选择加密方式
             if self.smtp_port == 465:
                 # SSL加密
-                server = smtplib.SMTP_SSL(self.smtp_server, self.smtp_port)
+                server = smtplib.SMTP_SSL(self.smtp_server, self.smtp_port, timeout=60, context=context)
             else:
                 # TLS加密
-                server = smtplib.SMTP(self.smtp_server, self.smtp_port)
-                server.starttls()
+                server = smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=60)
+                server.starttls(context=context)
 
             server.login(self.sender_email, self.sender_password)
             server.send_message(message)
@@ -140,7 +151,7 @@ class EmailNotifier:
         try:
             message = MIMEMultipart()
             message['From'] = Header(f"佳能库存监控 <{self.sender_email}>", 'utf-8')
-            message['To'] = Header(self.receiver_email, 'utf-8')
+            message['To'] = Header(', '.join(self.receiver_emails), 'utf-8')
             message['Subject'] = Header('测试邮件 - 佳能库存监控系统', 'utf-8')
 
             html_content = """
@@ -157,19 +168,35 @@ class EmailNotifier:
 
             message.attach(MIMEText(html_content, 'html', 'utf-8'))
 
-            if self.smtp_port == 465:
-                server = smtplib.SMTP_SSL(self.smtp_server, self.smtp_port)
-            else:
-                server = smtplib.SMTP(self.smtp_server, self.smtp_port)
-                server.starttls()
+            # 创建SSL上下文
+            context = ssl.create_default_context()
 
+            if self.smtp_port == 465:
+                logger.debug(f"使用SSL连接: {self.smtp_server}:{self.smtp_port}")
+                server = smtplib.SMTP_SSL(self.smtp_server, self.smtp_port, timeout=60, context=context)
+            else:
+                logger.debug(f"使用TLS连接: {self.smtp_server}:{self.smtp_port}")
+                server = smtplib.SMTP(self.smtp_server, self.smtp_port, timeout=60)
+                server.set_debuglevel(0)
+                logger.debug("正在建立TLS连接...")
+                server.starttls(context=context)
+                logger.debug("TLS连接建立成功")
+
+            logger.debug(f"正在登录邮箱: {self.sender_email}")
             server.login(self.sender_email, self.sender_password)
+            logger.debug("登录成功")
             server.send_message(message)
             server.quit()
 
-            logger.info("✅ 测试邮件发送成功")
+            logger.info(f"✅ 测试邮件发送成功到 {', '.join(self.receiver_emails)}")
             return True
 
+        except smtplib.SMTPAuthenticationError:
+            logger.error("❌ 测试邮件发送失败: 认证失败，请检查邮箱账号和密码")
+            return False
+        except smtplib.SMTPException as e:
+            logger.error(f"❌ 测试邮件发送失败: SMTP错误 - {e}")
+            return False
         except Exception as e:
             logger.error(f"❌ 测试邮件发送失败: {e}")
             return False
